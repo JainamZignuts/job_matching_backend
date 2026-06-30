@@ -23,12 +23,14 @@ export class MatchService {
     const candidateEmbeddingStr = '[' + candidateEmbeddingArray.join(',') + ']';
 
     // 2. Semantic search using pgvector cosine distance — fetch top 10, then filter weak matches
-    const rawQuery = "SELECT id, title, company, description, requirements, " +
-                     "(embedding <=> $1) as distance " +
-                     "FROM jobs " +
-                     "WHERE is_deleted = false " +
-                     "ORDER BY embedding <=> $1 ASC " +
-                     "LIMIT 10";
+    const rawQuery = `
+                      SELECT id, title, company, description, requirements,
+                             (embedding <=> $1) as distance
+                      FROM jobs
+                      WHERE is_deleted = false AND is_active = true
+                      ORDER BY embedding <=> $1 ASC
+                      LIMIT 10
+    `;
 
     const topJobs = await this.jobRepository.query(rawQuery, [candidateEmbeddingStr]);
 

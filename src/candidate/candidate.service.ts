@@ -26,18 +26,28 @@ export class CandidateService {
       createdBy: createdBy || id,
     });
 
-    return await this.candidateRepository.save(candidate);
+    await this.candidateRepository.save(candidate);
+    return {
+      id: candidate.id,
+      name: candidate.name,
+      email: candidate.email,
+      cvText: candidate.cvText,
+      createdAt: candidate.createdAt,
+    } as any;
   }
 
   async findAll(): Promise<Candidate[]> {
     return await this.candidateRepository.find({
       where: { isDeleted: false },
-      select: ['id', 'name', 'email', 'createdAt', 'createdBy', 'isDeleted'],
+      select: ['id', 'name', 'email', 'createdAt'],
     });
   }
 
   async findOne(id: string): Promise<Candidate> {
-    return await this.candidateRepository.findOne({ where: { id, isDeleted: false } });
+    return await this.candidateRepository.findOne({
+      where: { id, isDeleted: false },
+      select: ['id', 'name', 'email', 'cvText', 'createdAt'],
+    });
   }
 
   async remove(id: string): Promise<void> {

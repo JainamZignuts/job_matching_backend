@@ -38,6 +38,9 @@ export class Job {
   @Column({ name: 'is_deleted', type: 'boolean', default: false })
   isDeleted: boolean;
 
+  @Column({ name: 'is_active', type: 'boolean', default: true })
+  isActive: boolean;
+
   @Column({ name: 'created_by', type: 'uuid', nullable: true })
   createdBy: string;
 

@@ -1,32 +1,24 @@
-import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, IsNull } from 'typeorm';
 import { randomUUID } from 'crypto';
 import { Job } from '../entities/job.entity';
 import { CreateJobDto } from './dto/create-job.dto';
 import { EmbeddingService } from '../embedding/embedding.service';
 
 @Injectable()
-export class JobService implements OnApplicationBootstrap {
+export class JobService {
   constructor(
     @InjectRepository(Job)
     private readonly jobRepository: Repository<Job>,
     private readonly embeddingService: EmbeddingService,
   ) {}
 
-  async onApplicationBootstrap() {
-    try {
-      await this.seedJobs();
-    } catch (error) {
-      console.error('Error seeding jobs on application bootstrap:', error);
-    }
-  }
-
   async create(createJobDto: CreateJobDto, recruiterId?: string): Promise<Job> {
     const textToEmbed = `Title: ${createJobDto.title}. Company: ${createJobDto.company}. Description: ${createJobDto.description}. Requirements: ${createJobDto.requirements}`;
     const embeddingArray = await this.embeddingService.getEmbedding(textToEmbed);
 
-    const id = randomUUID();
+    const id = (createJobDto as any).id || randomUUID();
     const job = this.jobRepository.create({
       ...createJobDto,
       id,
@@ -34,9 +26,19 @@ export class JobService implements OnApplicationBootstrap {
       recruiterId: recruiterId,
       createdBy: recruiterId || null,
       isDeleted: false,
+      isActive: true,
     });
 
-    return await this.jobRepository.save(job);
+    await this.jobRepository.save(job);
+    return {
+      id: job.id,
+      title: job.title,
+      company: job.company,
+      description: job.description,
+      requirements: job.requirements,
+      isActive: job.isActive,
+      createdAt: job.createdAt,
+    } as any;
   }
 
   async seedJobs(): Promise<Job[]> {
@@ -80,11 +82,11 @@ export class JobService implements OnApplicationBootstrap {
 
     const results = [];
     for (const jobData of jobsToCreate) {
-      const existing = await this.jobRepository.findOne({ where: { id: jobData.id } });
+      const existing = await this.jobRepository.findOne({
+        where: { id: jobData.id },
+      });
       if (!existing) {
         results.push(await this.create(jobData));
-      } else {
-        results.push(existing);
       }
     }
     return results;
@@ -93,15 +95,51 @@ export class JobService implements OnApplicationBootstrap {
   async findAll(): Promise<Job[]> {
     return await this.jobRepository.find({
       where: { isDeleted: false },
-      select: ['id', 'title', 'company', 'createdAt', 'createdBy', 'isDeleted'],
+      select: ['id', 'title', 'company', 'createdAt', 'isActive'],
     });
   }
 
-  async findOne(id: string): Promise<Job> {
-    return await this.jobRepository.findOne({ where: { id, isDeleted: false } });
+  async findRecruiterJobs(recruiterId?: string): Promise<Job[]> {
+      return await this.jobRepository.find({
+        where: [
+          { recruiterId, isDeleted: false },
+        ],
+        select: ['id', 'title', 'company', 'createdAt', 'isActive'],
+        order: { createdAt: 'DESC' },
+      });
   }
 
-  async remove(id: string): Promise<void> {
+  async toggleActive(id: string, recruiterId: string): Promise<Job> {
+    const job = await this.jobRepository.findOne({ where: { id, recruiterId, isDeleted: false } });
+    if (!job) {
+      throw new NotFoundException('Job not found');
+    }
+    job.isActive = !job.isActive;
+    await this.jobRepository.save(job);
+    return {
+      id: job.id,
+      title: job.title,
+      company: job.company,
+      isActive: job.isActive,
+    } as any;
+  }
+
+  async findOne(id: string, recruiterId?: string): Promise<Job> {
+    const job = await this.jobRepository.findOne({
+      where: { id, recruiterId, isDeleted: false },
+      select: ['id', 'title', 'company', 'description', 'requirements', 'isActive', 'createdAt'],
+    });
+    if (!job) {
+      throw new NotFoundException('Job not found');
+    }
+    return job;
+  }
+
+  async remove(id: string, recruiterId: string): Promise<void> {
+    const job = await this.jobRepository.findOne({ where: { id, recruiterId, isDeleted: false } });
+    if (!job) {
+      throw new NotFoundException('Job not found');
+    }
     await this.jobRepository.update(id, { isDeleted: true });
   }
 }

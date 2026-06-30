@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Delete, Body, Param, UseGuards, Req } from '@nestjs/common';
+import { Controller, Post, Get, Patch, Delete, Body, Param, UseGuards, Req } from '@nestjs/common';
 import { JobService } from './job.service';
 import { CreateJobDto } from './dto/create-job.dto';
 import { Job } from '../entities/job.entity';
@@ -15,9 +15,11 @@ export class JobController {
     return await this.jobService.create(createJobDto, recruiterId);
   }
 
-  @Post('seed')
-  async seed(): Promise<Job[]> {
-    return await this.jobService.seedJobs();
+  @UseGuards(JwtAuthGuard)
+  @Get('my-jobs')
+  async findMyJobs(@Req() req: any): Promise<Job[]> {
+    const recruiterId = req.user.sub;
+    return await this.jobService.findRecruiterJobs(recruiterId);
   }
 
   @Get()
@@ -25,15 +27,25 @@ export class JobController {
     return await this.jobService.findAll();
   }
 
+  @UseGuards(JwtAuthGuard)
+  @Patch(':id/toggle-active')
+  async toggleActive(@Param('id') id: string, @Req() req: any): Promise<Job> {
+    const recruiterId = req.user.sub;
+    return await this.jobService.toggleActive(id, recruiterId);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Get(':id')
-  async findOne(@Param('id') id: string): Promise<Job> {
-    return await this.jobService.findOne(id);
+  async findOne(@Param('id') id: string, @Req() req: any): Promise<Job> {
+    const recruiterId = req.user.sub;
+    return await this.jobService.findOne(id, recruiterId);
   }
 
   @UseGuards(JwtAuthGuard)
   @Delete(':id')
-  async remove(@Param('id') id: string): Promise<void> {
-    return await this.jobService.remove(id);
+  async remove(@Param('id') id: string, @Req() req: any): Promise<void> {
+    const recruiterId = req.user.sub;
+    return await this.jobService.remove(id, recruiterId);
   }
 }
 
